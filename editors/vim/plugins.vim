@@ -34,6 +34,11 @@ augroup end
 " let g:loaded_vimballPlugin = 1
 " let g:loaded_zip = 1
 " let g:loaded_zipPlugin = 1
+if has('win32')
+    " kinda big, easily replaced, and (mainly) classes with xolox#shell.
+    " https://github.com/xolox/vim-shell/issues/41
+    let g:loaded_netrwPlugin = 1
+endif
 " {]} ------ Disable built-in plugins ------
 
 " {[} Settings and dir creation
