@@ -467,4 +467,11 @@ return {
 			},
 		},
 	},
+
+	{
+		"theleop/powershell.nvim",
+		ft = {"ps1", "powershell"},
+		dependencies = { },
+	},
+
 }
