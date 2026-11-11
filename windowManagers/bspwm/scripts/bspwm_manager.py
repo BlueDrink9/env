@@ -378,8 +378,13 @@ class WorkspaceManager:
             [m for m in self.monitors.values() if m.slot],
             key=lambda m: (m.x, m.y),
         )
-        if active_ordered:
-            BspcClient.reorder_monitors([m.hex_id for m in active_ordered])
+        detached = [m for m in self.monitors.values() if not m.slot]
+
+        # Explicitly place detached/zombie monitors at the end of the order list
+        # so bspwm doesn't default them to the far left (index 0).
+        all_ordered = [m.hex_id for m in active_ordered] + [m.hex_id for m in detached]
+        if all_ordered:
+            BspcClient.reorder_monitors(all_ordered)
 
         global_idx = 1
         for mon in active_ordered:

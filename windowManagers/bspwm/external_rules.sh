@@ -74,7 +74,8 @@ if [ "$class" = "plasmashell" ]; then
       *"_NET_WM_WINDOW_TYPE_DOCK"*)
         # This is the taskbar/panel
         # Force it to be normal layer and managed, so that monacle windows cover it rather than it persistently floating above.
-        echo "state=floating border=off manage=on sticky=on focus=off layer=normal follow=off private=on"
+        # Nope, rely on monitor script to raise/
+        # echo "state=floating border=off manage=on sticky=on focus=off layer=normal follow=off private=on"
         ;;
       *)
         # This is a popup (calendar, application launcher, volume)

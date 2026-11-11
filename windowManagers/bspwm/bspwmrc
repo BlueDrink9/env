@@ -34,12 +34,8 @@ export bsp_border_reset
 # On 'bspc wm -r' ($1 > 0), existing processes continue running uninterrupted.
 if [ "${1:-0}" -eq 0 ]; then
   . "$BSPWM_CONFIG_DIR"/companion_programs.sh
-
-  #  if [[ $(hostname) == 'myhost' ]]; then
-  # bspc monitor -d I II III IV V VI VII VIII IX X
-  # bspc monitor -d " " " " " " "4"
-
-  /bin/env python3 "$BSPWM_CONFIG_DIR"/scripts/bspwm_manager.py &
+  "$BSPWM_CONFIG_DIR"/scripts/panel_fullscreen_toggle.sh &
+  "$BSPWM_CONFIG_DIR"/scripts/bspwm_manager.py &
 fi
 
 . "$BSPWM_CONFIG_DIR"/rules.sh
@@ -97,3 +93,6 @@ bspc config initial_polarity second_child
 
 # bspc config remove_disabled_monitors false
 # bspc config remove_unplugged_monitors true
+# New manager handles moving stuff around
+# bspc config remove_disabled_monitors true
+bspc config remove_unplugged_monitors true

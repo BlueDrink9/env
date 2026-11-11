@@ -24,6 +24,7 @@ bspc rule -a albert           floating=on  border=off     focus=on
 bspc rule -a pomatez          state=floating floating=on  border=off     focus=on
 bspc rule -a kitty-dropdown   sticky=on
 # bspc rule -a "Talon Canvas"   border=off shadow=off
+bspc rule -a talon   border=off shadow=off manage=off focus=off
 
 # # Make paginator a floating, sticky bar at the bottom
 bspc rule -a Paginator \

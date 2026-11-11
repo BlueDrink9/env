@@ -9,6 +9,9 @@ import json
 import pytest
 from unittest.mock import MagicMock, call, patch
 from bspwm_manager import WorkspaceManager, Monitor, Desktop, BspcClient
+import fcntl
+import bspwm_manager
+
 
 
 @pytest.fixture
@@ -283,6 +286,71 @@ def test_subscription_ignores_sync_and_programmatic_transfers(manager):
     assert manager.process_event_line("desktop_transfer 0x03 0x02 0x01\n") is False
     assert ("0x02", "0x01") not in manager.programmatic_transfers
 
+def test_reorder_appends_detached_monitors_to_end(manager):
+    """
+    Ensures zombie/unplugged monitors are pushed to the end of the bspc wm -O list
+    so they don't default to index 0 (the far left of the physical setup).
+    """
+    manager.monitors = {
+        "0x01": Monitor("0x01", "DP-1", True, 0, 0, 1920, 1080, [], "primary", ""),
+        "0x02": Monitor("0x02", "DP-2", False, 1920, 0, 1920, 1080, [], "right_1", ">"),
+        "0x99": Monitor("0x99", "DEAD-1", False, 0, 0, 0, 0, [], "", ""), # Detached
+    }
+
+    with patch("bspwm_manager.BspcClient.reorder_monitors") as mock_reorder:
+        manager.reorder_and_rename()
+
+        # Dead monitor 0x99 must be explicitly included at the very end
+        mock_reorder.assert_called_once_with(["0x01", "0x02", "0x99"])
+
+
+@patch("bspwm_manager.BspcClient.remove_monitor")
+@patch("bspwm_manager.BspcClient.get_wm_dump")
+@patch("bspwm_manager.BspcClient.move_desktop")
+@patch("bspwm_manager.BspcClient.run_cmd")
+def test_safe_evacuation_refuses_to_delete_occupied_monitor(
+    mock_run_cmd, mock_move, mock_get_dump, mock_remove, manager
+):
+    """
+    Verifies that if a monitor becomes detached but BSPWM still reports nodes
+    living on it, the script aborts the removal to prevent window orphaning.
+    """
+# Active fallback monitor
+    manager.monitors["0x00000001"] = Monitor("0x00000001", "DP-1", True, 0, 0, 1920, 1080, ["0x00000010"], "primary", "")
+
+    # Detached monitor missing a slot
+    manager.monitors["0x00000099"] = Monitor("0x00000099", "DEAD-1", False, 0, 0, 0, 0, ["0x00000090"], "", "")
+    manager.desktops["0x00000090"] = Desktop("0x00000090", "Stuck", "0x00000099", has_nodes=True)
+
+
+    # Mock BSPWM dump showing that desktop 0x90 on monitor 0x99 STILL has a root node
+    mock_get_dump.return_value = make_wm_dump(
+        1, [
+            ("DP-1", 1, [(" ", 16, False)]),
+            ("DEAD-1", 153, [("Stuck", 144, True)])
+        ]
+    )
+
+    manager.route_desktops()
+
+    # The script should have tried to add a dummy and move the desktop...
+    mock_move.assert_called_with("0x00000090", "0x00000001")
+    # ...but it MUST NOT have removed the monitor because the dump showed active windows
+    mock_remove.assert_not_called()
+
+
+@patch("bspwm_manager.fcntl.lockf")
+def test_acquire_pid_lock_exits_on_contention(mock_lockf):
+    """
+    Ensures that if the file lock throws an IOError (meaning another daemon is running),
+    the script immediately exits.
+    """
+    mock_lockf.side_effect = IOError("Resource temporarily unavailable")
+
+    with pytest.raises(SystemExit) as exit_exc:
+        bspwm_manager.acquire_pid_lock()
+
+    assert exit_exc.value.code == 0
 
 @patch("bspwm_manager.time.sleep")
 @patch("subprocess.run")
@@ -309,12 +377,14 @@ def test_full_daemon_lifecycle_integration(
         c[0][0]
         for c in mock_run_cmd.call_args_list
         if c[0][0][:3] == ["monitor", "0x00000001", "--add-desktops"]
-        and c[0][0][3:] != [" "]
+        and "__plasma_sync__" not in c[0][0]
+        and "__evac_dummy__" not in c[0][0]
     ]
     assert len(add_dp1) == 1
     assert len(add_dp1[0]) == 5
 
-    mock_run_cmd.assert_any_call(["desktop", "0x00000099", "--remove"])
+    # Test dummy sync removal (force_plasma_sync)
+    mock_run_cmd.assert_any_call(["desktop", "__plasma_sync__", "--remove"])
 
     mock_run_cmd.reset_mock()
     mock_xrandr.return_value.stdout = "Monitors: 2\n 0: +*DP-1 1920x1080+0+0 DP-1\n 1: +DP-2 1920x1080+1920+0 DP-2"
@@ -331,7 +401,8 @@ def test_full_daemon_lifecycle_integration(
         c[0][0]
         for c in mock_run_cmd.call_args_list
         if c[0][0][:3] == ["monitor", "0x00000002", "--add-desktops"]
-        and c[0][0][3:] != [" "]
+        and "__plasma_sync__" not in c[0][0]
+        and "__evac_dummy__" not in c[0][0]
     ]
     assert len(add_dp2) == 1
     assert len(add_dp2[0]) == 4
@@ -383,4 +454,5 @@ def test_full_daemon_lifecycle_integration(
     mock_run_cmd.assert_any_call(["desktop", "0x0000000e", "--to-monitor", "0x00000040"])
     mock_run_cmd.assert_any_call(["monitor", "0x00000001", "--remove"])
     mock_run_cmd.assert_any_call(["monitor", "0x00000002", "--remove"])
+    # In the routed state, "Desktop" (id=0x00000281) has no root and is pruned
     mock_run_cmd.assert_any_call(["desktop", "0x00000281", "--remove"])
