@@ -15,8 +15,10 @@ endif
 " {]} Litemode only
 
 " {[}--- Misc ---
-" Needed, really, because vim folding sucks otherwise.
-Plugin 'Konfekt/FastFold'
+if !has('nvim-0.10')
+    " Needed, really, because vim folding sucks otherwise.
+    Plugin 'Konfekt/FastFold'
+endif
 
 " Allows plugin maps to use '.' to repeat
 Plugin 'https://github.com/tpope/vim-repeat.git', {'keys': '.'}
