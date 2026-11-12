@@ -28,9 +28,6 @@ else
     let g:hasGUI=0
 endif
 
-if has('nvim-0.9')
-  lua vim.loader.enable()
-endif
 set encoding=utf-8
 if !has('nvim')
     " Need to add M flag before syntax and filetype, because they source menu.vim.
@@ -235,10 +232,6 @@ set ruler
 set incsearch
 " Ignore case in searches excepted if an uppercase letter is used
 set ignorecase smartcase
-if has('nvim')
-    set inccommand=split
-    set signcolumn=auto:4
-endif
 " Highlight search results. Use :noh to undo
 " set hlsearch
 " Show line numbers
@@ -511,6 +504,9 @@ set foldopen+=insert
 " Use indent and manual folding
 " au myVimrc BufReadPre * setlocal foldmethod=indent
 " au myVimrc BufWinEnter * if &fdm == 'indent' | setlocal foldmethod=manual | endif
+if has('nvim')
+    lua vim.o.foldcolumn = "auto"
+endif
 
 function! s:SetSpellFile()
   let b:spellfilename=PathExpand(expand('%:p:h') . '/custom-spellings-vim.'
@@ -690,11 +686,6 @@ endif
 
 if $TERM =~ 'kitty'
     let &t_ut=''
-endif
-if has('nvim-0.11')
-    autocmd myVimrc TextYankPost * lua vim.hl.on_yank({higroup="IncSearch", timeout=3000, visual=true})
-elseif has('nvim')
-    autocmd myVimrc TextYankPost * lua vim.highlight.on_yank({higroup="IncSearch", timeout=3000, on_visual=true})
 endif
 
 autocmd myVimrc BufWritePre * :call myVimrcFunctions#MkNonExDir(expand('<afile>'), +expand('<abuf>'))
