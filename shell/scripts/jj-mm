@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# ==============================================================================
+# MEGAMERGE + FORK PR WORKFLOW
+# ==============================================================================
+# 1. Start megamerge on local `main` (keeps unadapted upstream changes out):
+#      jj new main -m "Merge: " && jj new
+#
+# 2. Split out an independent PR & wire it into the megamerge:
+#      jj split -m "feat: description"
+#      jj track-pr <bookmark>       # or omit <bookmark> if already set on @-
+#
+# 3. Iterate on a PR & propagate changes into the megamerge:
+#      - Direct: `jj edit <bookmark>`, make edits, then `jj new @+`
+#      - From @: edit on top of mm(), then `jj absorb` (or `jj squash --into <bookmark>`)
+#
+# 4. Push & open/update PRs (rebases clean copy onto `main@origin` -> fork):
+#      jj pr <bookmark> [gh-flags]  # push to fork + open/view PR on origin
+#      jj push-pr <bookmark>        # rebase & force-push single PR
+#      jj push-all-prs              # rebase & force-push all PRs in mm()
+#
+# 5. Manage megamerge parents manually:
+#      jj add-parent <rev>
+#      jj remove-parent <rev>
+#
+# 6. Advance local `main` & auto-prune landed PRs:
+#      jj update-base [target]      # defaults to trunk() (main@origin); strips
+#                                   # merged commits & deletes their bookmarks
+# ==============================================================================
+
+usage() {
+  cat >&2 <<'EOF'
+  jj megamerges.
+Usage:
+  jj-mm track [bookmark] [rev]   Bookmark a commit/branch, base on local `main`, merge into mm()
+  jj-mm add <rev>                Add an existing revision/bookmark as a parent of mm()
+  jj-mm remove <rev>             Remove a parent from mm()
+  jj-mm update-base [target]     Move `main` to target (default: trunk()), rebase & prune merged PRs
+  jj-mm sync-desc                Refresh mm() description from its parent bookmarks
+EOF
+  exit 1
+}
+
+cmd_sync_desc() {
+  local branches
+  branches=$(jj log -r 'mm()' --no-graph -T '
+    parents.skip(1).map(|p|
+      try(
+        p.local_bookmarks().first().name(),
+        try(p.bookmarks().first().name(), p.change_id().shortest(8))
+      )
+    ).join(", ")
+  ')
+  jj describe -r 'mm()' -m "Merge: $branches"
+}
+
+cmd_add() {
+  local rev="${1:?Usage: jj-mm add <rev>}"
+  jj rebase -s 'mm()' -o 'mm()-' -o "$rev"
+  cmd_sync_desc
+}
+
+cmd_remove() {
+  local rev="${1:?Usage: jj-mm remove <rev>}"
+  jj rebase -s 'mm()' -o "mm()- ~ ($rev)"
+  cmd_sync_desc
+}
+
+cmd_track() {
+  local bookmark="${1:-}"
+  local rev="${2:-}"
+
+  if [ -z "$bookmark" ]; then
+    bookmark=$(jj log -r '@-' --no-graph -T 'local_bookmarks.map(|b| b.name()).join("\n")' | head -n 1)
+    [ -z "$bookmark" ] && bookmark=$(jj log -r '@' --no-graph -T 'local_bookmarks.map(|b| b.name()).join("\n")' | head -n 1)
+    if [ -z "$bookmark" ]; then
+      echo "Usage: jj-mm track [bookmark] [rev]" >&2
+      exit 1
+    fi
+  fi
+
+  local exists
+  exists=$(jj bookmark list "exact:$bookmark")
+  if [ -n "$rev" ]; then
+    jj bookmark set "$bookmark" -r "$rev" --allow-backwards
+  elif [ -z "$exists" ]; then
+    jj bookmark set "$bookmark" -r '@-' --allow-backwards
+  fi
+
+  if [ -n "$(jj log -r "mm()..\"$bookmark\"" --no-graph -T 'commit_id')" ]; then
+    jj rebase -r "\"$bookmark\"" -o main
+  elif [ -n "$(jj log -r "roots((main | trunk())..\"$bookmark\") & mutable()" --no-graph -T 'commit_id')" ]; then
+    jj rebase -s "roots((main | trunk())..\"$bookmark\") & mutable()" -o main
+  fi
+
+  if [ -z "$(jj log -r "mm()- & \"$bookmark\"" --no-graph -T 'commit_id')" ]; then
+    jj rebase -s 'mm()' -o 'mm()-' -o "\"$bookmark\""
+  fi
+  cmd_sync_desc
+}
+
+cmd_update_base() {
+  local target="${1:-trunk()}"
+  jj git fetch
+  jj bookmark set main -r "$target" --allow-backwards
+  jj rebase -s 'roots(main..mm()) & mutable()' -o main --skip-emptied
+
+  local merged_bms
+  merged_bms=$(jj log -r 'main' --no-graph -T 'local_bookmarks.map(|b| b.name()).filter(|n| n != "main").join(" ")')
+  if [ -n "$merged_bms" ]; then
+    jj bookmark delete $merged_bms
+  fi
+  cmd_sync_desc
+}
+
+case "${1:-}" in
+  track)       shift; cmd_track "$@" ;;
+  add)         shift; cmd_add "$@" ;;
+  remove)      shift; cmd_remove "$@" ;;
+  update-base) shift; cmd_update_base "$@" ;;
+  sync-desc)   shift; cmd_sync_desc "$@" ;;
+  *)           usage ;;
+esac

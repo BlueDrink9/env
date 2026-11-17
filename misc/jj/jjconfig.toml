@@ -12,53 +12,60 @@ grepDesc = [
   'util', 'exec', '--', 'sh', '-c',
   'jj log -r "description(substring:$0)"'
 ]
-  
-force-push = [
-  "util", "exec", "--", "sh", "-c",
-  """
-  bookmark="${1:-$(jj log -r @ --no-graph -T 'local_bookmarks.map(|b| b.name()).join("\n")' | head -n 1)}"
 
-  if [ -z "$bookmark" ]; then
-    echo "Error: No bookmark found at @ and none provided." >&2
-    exit 1
-  fi
+# Refresh the megamerge description from its current parent bookmarks
+sync-mm-desc = ["util", "exec", "--", "jj-mm", "sync-desc"]
 
-  echo "Force-pushing '$bookmark'..."
-  jj git fetch --bookmark "$bookmark" && \
-  jj bookmark set "$bookmark" -r @ --allow-backwards && \
-  jj git push --bookmark "$bookmark"
-  """,
-  "_"
-]
+# Add an existing revision/bookmark as a parent of the megamerge
+add-parent = ["util", "exec", "--", "jj-mm", "add"]
 
-# Usage: jj resolve-bm [bookmark_name]
+# Remove a parent from the megamerge by bookmark or revset
+remove-parent = ["util", "exec", "--", "jj-mm", "remove"]
+
+# Usage: jj track-pr [bookmark_name] [revset]
+# - No args: auto-detects an existing bookmark on @- (or @) and wires it in.
+# - 1 arg:   if the bookmark already exists, keeps it on its current commit/branch;
+#            otherwise creates it on @-.
+# - 2 args:  sets/moves the bookmark to [revset] and wires it in.
+track-pr = ["util", "exec", "--", "jj-mm", "track"]
+
+# Usage: jj update-base [target_revset (defaults to trunk())]
+# Advances local `main` (to `main@origin` or a chosen intermediate commit), rebases `mm()`
+# and all PR branches onto it, strips landed commits via --skip-emptied, and deletes
+# bookmarks for merged PRs.
+update-base = ["util", "exec", "--", "jj-mm", "update-base"]
+
+# Usage: jj push-pr [bookmark_name]
+# Fetches upstream, rebases a copy of the PR branch onto `main@origin` (`trunk()`),
+# verifies there are no conflicts, force-pushes the PR to your fork, and leaves `mm()`
+# untouched on local `main`.
+push-pr = ["util", "exec", "--", "jj-pr", "push"]
+
+# Rebase & force-push every open PR branch in your megamerge onto latest `main@origin`
+push-all-prs = ["util", "exec", "--", "jj-pr", "sync"]
+
+# Usage: jj pr [bookmark_name] [gh-args...]
+# Pushes the PR branch to your fork atop `main@origin`, then opens/creates a PR on `origin`
+pr = ["util", "exec", "--", "jj-pr", "open"]
+
 resolve-bm = [
   "util", "exec", "--", "sh", "-c",
   """
   bookmark="${1:-$(jj log -r @ --no-graph -T 'local_bookmarks.map(|b| b.name()).join("\n")' | head -n 1)}"
-
   if [ -z "$bookmark" ]; then
     echo "Error: No bookmark specified and no local bookmark found at @." >&2
     exit 1
   fi
-
-  echo "Setting bookmark '$bookmark' to @..."
   jj bookmark set "$bookmark" -r @ --allow-backwards
   """,
   "_"
 ]
 
-# Adds a new commit as a parent of the current merge (includes all existing parent commits).
-add-parent = ["rebase", "--source", "@", "--destination", "@-", "--destination"]
-remove-parent = [
-  'util', 'exec', '--', 'sh', '-c',
-  "jj rebase --source @ -d '@- ~$1'"
-]
 ignore = [
-  'util', 'exec', '--', 'sh', '-c',
-  'jj config set --repo snapshot.auto-track "$(jj config get snapshot.auto-track) & ~$0" && jj file untrack $0'
+  "util", "exec", "--", "sh", "-c",
+  'jj config set --repo snapshot.auto-track "$(jj config get snapshot.auto-track) & ~$1" && jj file untrack "$1"',
+  "_"
 ]
-#jj rebase -s 'all:roots(trunk..@)' -o trunk
 
 [ui]
 default-command = ["status"]
@@ -75,7 +82,10 @@ conflict-marker-style = 'git'
 
 [revsets]
 # log = '(present(@) | ancestors(immutable_heads().., 2) | present(trunk())) & ~blacklist()'
-# 
+#
+
+[template-aliases]
+'format_short_id(id)' = 'id.shortest()'
 
 [revset-aliases]
 # 'wip()' = 'description("wip:*")'
@@ -90,8 +100,22 @@ conflict-marker-style = 'git'
 # 'stack(to, n)' = 'ancestors(reachable(to, mutable() & ~blacklist()), n)'
 # 'user(x)' = 'author(x) | committer(x)'
 
+# Resolves to your active megamerge (either @ or the nearest mutable merge ancestor of @)
+'mm()' = 'heads(::@ & merges() & mutable())'
+# All PR branch tips merged into mm() (excludes local `main`, which is parent #1)
+'mm_branches()' = 'mm()- ~ first_parent(mm())'
 
-
-[template-aliases]
-'format_short_id(id)' = 'id.shortest()'
-
+[templates]
+# Names new merge commits automatically when created via `jj new main feat1 feat2`
+new_description = '''
+if(
+  parents.len() > 1,
+  "Merge: " ++ parents.skip(1).map(|p|
+    try(
+      p.local_bookmarks().first().name(),
+      try(p.bookmarks().first().name(), p.change_id().shortest(8))
+    )
+  ).join(", "),
+  ""
+)
+'''

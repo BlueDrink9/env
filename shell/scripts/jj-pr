@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOF'
+Usage:
+  jj-pr push [bookmark]              Rebase copy onto trunk(), verify clean, force-push to fork
+  jj-pr open [bookmark] [gh-args...] Push via `jj-pr push`, then open/create PR via `gh`
+  jj-pr sync                         Push all active PR bookmarks onto latest trunk()
+EOF
+  exit 1
+}
+
+resolve_bookmark() {
+  local bm="${1:-}"
+  if [ -z "$bm" ]; then
+    bm=$(jj log -r '@-' --no-graph -T 'local_bookmarks.map(|b| b.name()).join("\n")' | head -n 1)
+  fi
+  if [ -z "$bm" ]; then
+    bm=$(jj log -r '@' --no-graph -T 'local_bookmarks.map(|b| b.name()).join("\n")' | head -n 1)
+  fi
+  if [ -z "$bm" ]; then
+    echo "Error: No bookmark specified and none found on @- or @." >&2
+    exit 1
+  fi
+  printf '%s' "$bm"
+}
+
+detect_push_remote() {
+  local remote
+  remote=$(jj config get git.push 2>/dev/null || true)
+  if [ -z "$remote" ]; then
+    remote=$(jj git remote list | awk '$1 != "origin" {print $1; exit}')
+  fi
+  printf '%s' "${remote:-origin}"
+}
+
+detect_base_branch() {
+  local branch
+  branch=$(jj log -r 'trunk()' --no-graph -T '
+    remote_bookmarks.filter(|b| b.remote() == "origin").map(|b| b.name()).join("\n")
+  ' | head -n 1)
+  printf '%s' "${branch:-main}"
+}
+
+# Uses local `main` if present, otherwise falls back to `trunk()`
+detect_local_base() {
+  if [ -n "$(jj bookmark list 'exact:main')" ]; then
+    printf 'main'
+  else
+    printf 'trunk()'
+  fi
+}
+
+cmd_push() {
+  local bookmark push_remote local_base local_rev base_id trunk_id before dup_tip has_conflict
+  bookmark=$(resolve_bookmark "${1:-}")
+  push_remote=$(detect_push_remote)
+  local_base=$(detect_local_base)
+
+  jj git fetch --remote origin
+  local_rev=$(jj log -r "\"$bookmark\"" --no-graph -T 'commit_id')
+  base_id=$(jj log -r "$local_base" --no-graph -T 'commit_id')
+  trunk_id=$(jj log -r 'trunk()' --no-graph -T 'commit_id')
+
+  if [ "$base_id" = "$trunk_id" ]; then
+    jj git push --remote "$push_remote" --bookmark "$bookmark"
+    return 0
+  fi
+
+  before=$(jj log -r 'heads(trunk()..)' --no-graph -T 'commit_id ++ "\n"')
+  jj duplicate "$local_base..\"$bookmark\"" -o 'trunk()'
+
+  if [ -n "$before" ]; then
+    dup_tip=$(jj log -r 'heads(trunk()..)' --no-graph -T 'commit_id ++ "\n"' | grep -vxF "$before" | head -n 1)
+  else
+    dup_tip=$(jj log -r 'heads(trunk()..)' --no-graph -T 'commit_id ++ "\n"' | head -n 1)
+  fi
+
+  has_conflict=$(jj log -r "trunk()..$dup_tip" --no-graph -T 'if(conflict, "1")')
+  if [ -n "$has_conflict" ]; then
+    jj abandon "trunk()..$dup_tip"
+    echo "Error: Rebasing '$bookmark' onto trunk() produced a conflict. Aborting push." >&2
+    exit 1
+  fi
+
+  jj bookmark set "$bookmark" -r "$dup_tip" --allow-backwards
+  jj git push --remote "$push_remote" --bookmark "$bookmark"
+  jj bookmark set "$bookmark" -r "$local_rev" --allow-backwards
+  jj abandon "trunk()..$dup_tip"
+}
+
+cmd_open() {
+  local bookmark=""
+  case "${1:-}" in
+    ""|-*)
+      bookmark=$(resolve_bookmark "")
+      ;;
+    *)
+      bookmark=$(resolve_bookmark "$1")
+      shift
+      ;;
+  esac
+
+  cmd_push "$bookmark"
+
+  local push_remote base_branch local_base origin_url fork_url upstream_repo upstream_owner fork_owner head_ref
+  push_remote=$(detect_push_remote)
+  base_branch=$(detect_base_branch)
+  local_base=$(detect_local_base)
+
+  origin_url=$(jj git remote list | awk '$1 == "origin" {print $2}')
+  fork_url=$(jj git remote list | awk -v r="$push_remote" '$1 == r {print $2}')
+
+  upstream_repo=$(printf '%s' "$origin_url" | sed -E 's/[.]git$//; s#.*[:/]([^/]+/[^/]+)$#\1#')
+  upstream_owner=$(printf '%s' "$upstream_repo" | cut -d/ -f1)
+  fork_owner=$(printf '%s' "$fork_url" | sed -E 's/[.]git$//; s#.*[:/]([^/]+)/[^/]+$#\1#')
+
+  if [ "$fork_owner" != "$upstream_owner" ]; then
+    head_ref="$fork_owner:$bookmark"
+  else
+    head_ref="$bookmark"
+  fi
+
+  if gh pr view "$head_ref" --repo "$upstream_repo" >/dev/null 2>&1; then
+    echo "PR already exists for $head_ref — opening in browser..."
+    gh pr view "$head_ref" --repo "$upstream_repo" --web
+  else
+    local commit_count title body
+    commit_count=$(jj log -r "$local_base..\"$bookmark\"" --no-graph -T '"x"' | wc -c | tr -d ' ')
+    if [ "$commit_count" -le 1 ]; then
+      title=$(jj log -r "\"$bookmark\"" --no-graph -T 'description.first_line()')
+      body=$(jj log -r "\"$bookmark\"" --no-graph -T 'description.remove_prefix(description.first_line()).trim()')
+    else
+      title=$(jj log -r "roots($local_base..\"$bookmark\")" --no-graph -T 'description.first_line()' | head -n 1)
+      body=$(jj log -r "$local_base..\"$bookmark\"" --reversed --no-graph -T '"* " ++ description ++ "\n"')
+    fi
+
+    gh pr create \
+      --repo "$upstream_repo" \
+      --base "$base_branch" \
+      --head "$head_ref" \
+      --title "${title:-$bookmark}" \
+      --body "$body" \
+      "$@"
+  fi
+}
+
+cmd_sync() {
+  local target_revset="heads(trunk().. & mutable() & bookmarks())"
+  if jj log -r 'mm_branches()' >/dev/null 2>&1; then
+    target_revset="mm_branches()"
+  fi
+
+  local bookmarks
+  bookmarks=$(jj log -r "$target_revset" --no-graph -T 'local_bookmarks.map(|b| b.name()).join("\n")')
+  if [ -z "$bookmarks" ]; then
+    echo "No active PR bookmarks found."
+    return 0
+  fi
+
+  for bm in $bookmarks; do
+    echo "=== Syncing $bm ==="
+    cmd_push "$bm"
+  done
+}
+
+case "${1:-}" in
+  push) shift; cmd_push "$@" ;;
+  open) shift; cmd_open "$@" ;;
+  sync) shift; cmd_sync "$@" ;;
+  *)    usage ;;
+esac
