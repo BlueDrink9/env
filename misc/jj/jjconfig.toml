@@ -80,6 +80,37 @@ ignore = [
   "_"
 ]
 
+# Diff only the files modified in @ against their versions in <second_commit>
+# Usage: jj diff-vs <second_commit> [jj diff options...]
+diff-vs = [
+  "util", "exec", "--", "sh", "-c",
+  '''
+  set -e
+  other="$1"
+  if [ -z "$other" ]; then
+    echo "Usage: jj diff-vs <second-commit> [jj diff options...]" >&2
+    exit 1
+  fi
+  shift
+
+  files=$(jj diff -r @ -T 'path ++ "\n"')
+  if [ -z "$files" ]; then
+    echo "No files modified in @." >&2
+    exit 0
+  fi
+
+  set -- --from "$other" --to @ "$@"
+  while IFS= read -r f; do
+    [ -n "$f" ] && set -- "$@" "root-file:\"$f\""
+  done <<EOF
+$files
+EOF
+
+  exec jj diff "$@"
+  ''',
+  "_"
+]
+
 [revsets]
 # log = '(present(@) | ancestors(immutable_heads().., 2) | present(trunk())) & ~blacklist()'
 #

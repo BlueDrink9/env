@@ -43,43 +43,45 @@ detect_base_branch() {
   printf '%s' "${branch:-main}"
 }
 
-# Uses local `main` if present, otherwise falls back to `trunk()`
-detect_local_base() {
-  if [ -n "$(jj bookmark list 'exact:main')" ]; then
-    printf 'main'
-  else
-    printf 'trunk()'
-  fi
-}
-
 cmd_push() {
-  local bookmark push_remote local_base local_rev base_id trunk_id before dup_tip has_conflict
+  local bookmark push_remote local_rev branch_commits non_trunk_parents before dup_tip new_commits has_conflict
   bookmark=$(resolve_bookmark "${1:-}")
   push_remote=$(detect_push_remote)
-  local_base=$(detect_local_base)
 
   jj git fetch --remote origin
   local_rev=$(jj log -r "\"$bookmark\"" --no-graph -T 'commit_id')
-  base_id=$(jj log -r "$local_base" --no-graph -T 'commit_id')
-  trunk_id=$(jj log -r 'trunk()' --no-graph -T 'commit_id')
 
-  if [ "$base_id" = "$trunk_id" ]; then
+  # Only look at commits in this branch that are not already in trunk()
+  branch_commits=$(jj log -r "trunk()..\"$bookmark\"" --no-graph -T 'commit_id')
+  if [ -z "$branch_commits" ]; then
+    echo "Nothing to push: '$bookmark' is already included in trunk()."
+    return 0
+  fi
+
+  # If the branch is already rooted directly on trunk(), push as-is without duplicating
+  non_trunk_parents=$(jj log -r "roots(trunk()..\"$bookmark\")- ~ trunk()" --no-graph -T 'commit_id')
+  if [ -z "$non_trunk_parents" ]; then
     jj git push --remote "$push_remote" --bookmark "$bookmark"
     return 0
   fi
 
-  before=$(jj log -r 'heads(trunk()..)' --no-graph -T 'commit_id ++ "\n"')
-  jj duplicate "$local_base..\"$bookmark\"" -o 'trunk()'
+  before=$(jj log -r 'trunk()..' --no-graph -T 'commit_id ++ "\n"')
+  jj duplicate "trunk()..\"$bookmark\"" -o 'trunk()'
 
   if [ -n "$before" ]; then
     dup_tip=$(jj log -r 'heads(trunk()..)' --no-graph -T 'commit_id ++ "\n"' | grep -vxF "$before" | head -n 1)
+    new_commits=$(jj log -r 'trunk()..' --no-graph -T 'commit_id ++ "\n"' | grep -vxF "$before" || true)
   else
     dup_tip=$(jj log -r 'heads(trunk()..)' --no-graph -T 'commit_id ++ "\n"' | head -n 1)
+    new_commits=$(jj log -r 'trunk()..' --no-graph -T 'commit_id ++ "\n"' || true)
   fi
+
+  # Drop any commits whose changes already landed upstream
+  jj rebase -s "roots(trunk()..$dup_tip)" -o 'trunk()' --skip-emptied >/dev/null 2>&1 || true
 
   has_conflict=$(jj log -r "trunk()..$dup_tip" --no-graph -T 'if(conflict, "1")')
   if [ -n "$has_conflict" ]; then
-    jj abandon "trunk()..$dup_tip"
+    [ -n "$new_commits" ] && jj abandon $new_commits
     echo "Error: Rebasing '$bookmark' onto trunk() produced a conflict. Aborting push." >&2
     exit 1
   fi
@@ -87,7 +89,7 @@ cmd_push() {
   jj bookmark set "$bookmark" -r "$dup_tip" --allow-backwards
   jj git push --remote "$push_remote" --bookmark "$bookmark"
   jj bookmark set "$bookmark" -r "$local_rev" --allow-backwards
-  jj abandon "trunk()..$dup_tip"
+  [ -n "$new_commits" ] && jj abandon $new_commits
 }
 
 cmd_open() {
@@ -104,10 +106,9 @@ cmd_open() {
 
   cmd_push "$bookmark"
 
-  local push_remote base_branch local_base origin_url fork_url upstream_repo upstream_owner fork_owner head_ref
+  local push_remote base_branch origin_url fork_url upstream_repo upstream_owner fork_owner head_ref
   push_remote=$(detect_push_remote)
   base_branch=$(detect_base_branch)
-  local_base=$(detect_local_base)
 
   origin_url=$(jj git remote list | awk '$1 == "origin" {print $2}')
   fork_url=$(jj git remote list | awk -v r="$push_remote" '$1 == r {print $2}')
@@ -127,13 +128,13 @@ cmd_open() {
     gh pr view "$head_ref" --repo "$upstream_repo" --web
   else
     local commit_count title body
-    commit_count=$(jj log -r "$local_base..\"$bookmark\"" --no-graph -T '"x"' | wc -c | tr -d ' ')
+    commit_count=$(jj log -r "trunk()..\"$bookmark\"" --no-graph -T '"x"' | wc -c | tr -d ' ')
     if [ "$commit_count" -le 1 ]; then
       title=$(jj log -r "\"$bookmark\"" --no-graph -T 'description.first_line()')
       body=$(jj log -r "\"$bookmark\"" --no-graph -T 'description.remove_prefix(description.first_line()).trim()')
     else
-      title=$(jj log -r "roots($local_base..\"$bookmark\")" --no-graph -T 'description.first_line()' | head -n 1)
-      body=$(jj log -r "$local_base..\"$bookmark\"" --reversed --no-graph -T '"* " ++ description ++ "\n"')
+      title=$(jj log -r "roots(trunk()..\"$bookmark\")" --no-graph -T 'description.first_line()' | head -n 1)
+      body=$(jj log -r "trunk()..\"$bookmark\"" --reversed --no-graph -T '"* " ++ description ++ "\n"')
     fi
 
     gh pr create \
