@@ -7,6 +7,16 @@ This document is probably out of date.
 
 ## Configuration
 
+Neovim optionally loads user-local plugin specs from `~/.config/nvim/plugins.lua`
+before lazy.nvim setup. The file should return a list of lazy.nvim specs. For
+example, to use a local checkout of magit-lsp:
+
+```lua
+return {
+    { dir = "~/src/magit-lsp", dev = true },
+}
+```
+
 Some of these are set automatically, but if set manually, should override the default.
 
 |Set in file|Option|Possible values|Description|Set after or before sourcing|

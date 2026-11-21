@@ -7,6 +7,13 @@ local extra_disabled_1 = vim.g.liteMode == 1 and "rplugin" or ""
 local extra_disabled_2 = vim.g.liteMode == 1 and "editorconfig" or ""
 local extra_disabled_3 = vim.g.liteMode == 1 and "health" or ""
 
+local user_plugins = vim.fn.expand("~/.config/nvim/plugins.lua")
+if vim.fn.filereadable(user_plugins) == 1 then
+	for _, spec in ipairs(dofile(user_plugins)) do
+		table.insert(LazyPlugSpecs, spec)
+	end
+end
+
 require("lazy").setup({
 	root = vim.g.pluginInstallPath, -- directory where plugins will be installed
     rocks = { enabled = false },
