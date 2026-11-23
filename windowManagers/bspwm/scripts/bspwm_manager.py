@@ -92,6 +92,10 @@ class BspcClient:
 
     @staticmethod
     def remove_monitor(monitor_id: str):
+        dump = BspcClient.get_wm_dump()
+        if len(dump.get("monitors", [])) <= 1:
+            logging.warning("Refusing to remove the last bspwm monitor.")
+            return
         BspcClient.run_cmd(["monitor", monitor_id, "--remove"])
 
     @staticmethod
@@ -113,7 +117,7 @@ class WorkspaceManager:
         """Parses bspwm JSON state and xrandr layout atomically into unified dataclasses."""
         dump = BspcClient.get_wm_dump()
         if not dump:
-            return
+            return False
 
         xrandr_out = subprocess.run(
             ["xrandr", "--listactivemonitors"], capture_output=True, text=True
@@ -141,7 +145,14 @@ class WorkspaceManager:
             logging.warning(
                 "xrandr reported 0 active monitors; skipping cycle to prevent monitor loss."
             )
-            return
+            return False
+
+        if not any(
+            m.get("name") in physical_monitors
+            for m in dump.get("monitors", [])
+        ):
+            logging.warning("No active XRandR outputs match bspwm; skipping cycle.")
+            return False
 
         if not any(m[4] for m in physical_monitors.values()):
             first_name = list(physical_monitors.keys())[0]
@@ -506,7 +517,8 @@ class WorkspaceManager:
 
     def run_cycle(self):
         logging.debug("--- Starting Manager Cycle ---")
-        self.ingest_live_state()
+        if not self.ingest_live_state():
+            return
         self.route_desktops()
         self.enforce_quotas()
         self.reorder_and_rename()
@@ -566,7 +578,7 @@ def listen_for_events(manager: WorkspaceManager):
         text=True,
     )
 
-    debouncer = DebouncedRunner(delay=0.15, target=manager.run_cycle)
+    debouncer = DebouncedRunner(delay=0.3, target=manager.run_cycle)
 
     for line in proc.stdout:
         if manager.process_event_line(line):
