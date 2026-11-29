@@ -5,6 +5,7 @@ Tests spatial mapping, proximity fallbacks, quota rules, naming,
 and end-to-end integration driven by mocked JSON state dumps.
 """
 
+import itertools
 import json
 import pytest
 from unittest.mock import MagicMock, call, patch
@@ -304,12 +305,13 @@ def test_reorder_appends_detached_monitors_to_end(manager):
         mock_reorder.assert_called_once_with(["0x01", "0x02", "0x99"])
 
 
+@patch("subprocess.run")
 @patch("bspwm_manager.BspcClient.remove_monitor")
 @patch("bspwm_manager.BspcClient.get_wm_dump")
 @patch("bspwm_manager.BspcClient.move_desktop")
 @patch("bspwm_manager.BspcClient.run_cmd")
 def test_safe_evacuation_refuses_to_delete_occupied_monitor(
-    mock_run_cmd, mock_move, mock_get_dump, mock_remove, manager
+    mock_run_cmd, mock_move, mock_get_dump, mock_remove, mock_xrandr, manager
 ):
     """
     Verifies that if a monitor becomes detached but BSPWM still reports nodes
@@ -330,6 +332,8 @@ def test_safe_evacuation_refuses_to_delete_occupied_monitor(
             ("DEAD-1", 153, [("Stuck", 144, True)])
         ]
     )
+
+    mock_xrandr.return_value.stdout = "Monitors: 1\n 0: +*DP-1 1920x1080+0+0 DP-1"
 
     manager.route_desktops()
 
@@ -429,22 +433,26 @@ def test_full_daemon_lifecycle_integration(
             ("eDP-1", 64, [("Desktop", 641, False)])
         ]
     )
-    dump_phase4_routed = make_wm_dump(
+    # State after the desktops were evacuated but BEFORE the monitors are
+    # removed: the detached monitors still exist, holding only the scratch
+    # desktop. remove_monitor() refuses to act on a dump with <= 1 monitor
+    # (last-monitor guard), so the dump must still list all three.
+    dump_phase4_evacuated = make_wm_dump(
         64, [
+            ("DP-1", 1, [("__evac_dummy__", 101, False)]),
+            ("DP-2", 2, [("__evac_dummy__", 102, False)]),
             ("eDP-1", 64, [
                 ("Desktop", 641, False),
                 (" ", 11, False), (" ", 12, False), (" ", 13, False),
                 (">5", 21, False), (" ", 22, False), ("4", 14, False)
-            ])
+            ]),
         ]
     )
 
-    mock_get_dump.side_effect = [
-        dump_phase4_initial,
-        dump_phase4_routed,
-        dump_phase4_routed,
-        dump_phase4_routed
-    ]
+    # First read is the ingest; every later read sees the evacuated state.
+    mock_get_dump.side_effect = itertools.chain(
+        [dump_phase4_initial], itertools.repeat(dump_phase4_evacuated)
+    )
 
     manager.run_cycle()
 
