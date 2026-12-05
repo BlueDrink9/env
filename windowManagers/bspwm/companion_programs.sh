@@ -28,9 +28,9 @@ command -v xremap >/dev/null 2>&1 && \
   xremap "$DOTFILES_DIR"/misc/xremap.yml \
   >| $HOME/.logs/xremap.log 2>| $HOME/.logs/xremap.err &
 
-# command -v albert >/dev/null 2>&1 && \
-#   albert \
-#   >| $HOME/.logs/albert.log 2>| $HOME/.logs/albert.err &
+if command -v albert >/dev/null 2>&1 && ! pgrep krunner; then
+  albert >| $HOME/.logs/albert.log 2>| $HOME/.logs/albert.err &
+fi
 
 # flashfocus &
 # pgrep autokey-gtk || autokey-gtk \
