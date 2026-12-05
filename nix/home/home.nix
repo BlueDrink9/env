@@ -122,10 +122,10 @@ in
 
   programs.joplin-desktop = {
     enable = true;
-    package = if builtins.pathExists /run/nixos then pkgs.emptyDirectory else pkgs.joplin-desktop;
-    sync.interval = "5m";
-    sync.target = "dropbox";
-    extraConfig = {
+    package = if builtins.pathExists /run/nixos then pkgs.emptyDirectory else pkgs.unstable.joplin-desktop;
+    settings = {
+      "sync.interval" = "5m";
+      "sync.target" = "dropbox";
       "editor.codeView" = true;
       "richTextBannerDismissed" = true;
       "locale" = "en_GB";
