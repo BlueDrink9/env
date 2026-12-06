@@ -40,6 +40,12 @@ projects:
     url: https://github.com/cursorless-dev/cursorless-talon.git
     tags: [talon]
 
+  jmtalonlite:
+    sync: true
+    path: $talon_user_dir/jmtalonlite
+    url: https://github.com/jamesmugford/jmtalonlite
+    tags: [talon]
+
   talon-ai-tools:
     sync: true
     path: $talon_user_dir/talon-ai-tools
