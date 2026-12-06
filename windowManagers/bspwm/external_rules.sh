@@ -4,7 +4,7 @@ class=$2
 instance=$3
 initial_consequences=$4
 
-exec 2>~/.logs/bspwm_external_rules.err
+exec 2>>~/.logs/bspwm_external_rules.err
 
 # printf "wid=$1 class=$2 instance=$3 initial_consequences=$4" >&2
 
@@ -88,9 +88,9 @@ fi
 if [ "$class" = "talon" ]; then
   title="$(xdotool getwindowname "$wid")"
   case "$title" in
-  "*Talon Log")
+  "Talon Log")
     eval "$initial_consequences"
-    echo "state=tiled manage=on border=on"
+    echo "state=tiled manage=on border=on sticky=off"
     ;;
   esac
 fi
