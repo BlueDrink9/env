@@ -26,7 +26,6 @@ from typing import Callable, Dict, List, Optional, Tuple
 # true, so the final state is always reconciled even if bspwm emits no event
 # for it.
 SETTLE_SECONDS = 1.5
-XRANDR_POLL_SECONDS = 1.0
 MAX_FOLLOWUPS = 8  # bounded retries per "episode"; reset by any new event
 MAX_BACKOFF_SECONDS = 15.0
 
@@ -45,7 +44,7 @@ def read_xrandr_monitors() -> Dict[str, Tuple[int, int, int, int, bool]]:
     """Active XRandR monitors as {name: (x, y, w, h, is_primary)}."""
     try:
         xrandr_out = subprocess.run(
-            ["xrandr", "--listactivemonitors"], capture_output=True, text=True
+            ["xrandr", "--current", "--listactivemonitors"], capture_output=True, text=True
         ).stdout
     except OSError as e:
         logging.warning(f"Could not run xrandr: {e}")
@@ -182,9 +181,6 @@ class WorkspaceManager:
             return True
         return False
 
-    def poll_xrandr(self) -> bool:
-        """Cheap check used by the watcher thread; True if XRandR changed."""
-        return self._observe_xrandr(read_xrandr_monitors())
 
     def settle_remaining(self) -> float:
         return max(
@@ -704,15 +700,16 @@ def acquire_pid_lock():
         sys.exit(0)
 
 
-def watch_xrandr(
-    manager: WorkspaceManager,
-    debouncer: DebouncedRunner,
-    interval: float = XRANDR_POLL_SECONDS,
-):
-    """Trigger a cycle whenever the XRandR monitor set changes."""
-    while True:
-        time.sleep(interval)
-        if manager.poll_xrandr():
+def watch_xrandr(manager: WorkspaceManager, debouncer: DebouncedRunner):
+    """Wake the debouncer whenever X11 emits a RandR event."""
+    proc = subprocess.Popen(
+        ["xev", "-root", "-event", "randr"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    for line in proc.stdout:
+        if "RRScreenChangeNotify" in line or "RROutputChangeNotify" in line or "RRCrtcChangeNotify" in line:
             manager.reset_followups()
             debouncer.trigger()
 
