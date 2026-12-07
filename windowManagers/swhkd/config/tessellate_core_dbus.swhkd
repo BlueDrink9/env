@@ -1,0 +1,62 @@
+## Core WM bindings over D-Bus (for latency testing against direct KWin shortcuts)
+
+## Close and kill
+super + {_,shift + }x
+    ~/env/shell/scripts/tessellate-ctl {close,kill}
+
+## Focus, move, and swap (hjkl)
+super + {h,j,k,l}
+    ~/env/shell/scripts/tessellate-ctl focus {left,down,up,right}
+
+super + shift + {h,j,k,l}
+    ~/env/shell/scripts/tessellate-ctl move {left,down,up,right}
+
+super + ctrl + {h,j,k,l}
+    ~/env/shell/scripts/tessellate-ctl swap {left,down,up,right}
+
+## Resize
+super + alt + shift + {Left,Right,Up,Down}
+    ~/env/shell/scripts/tessellate-ctl resize {left,right,up,down}
+
+## Window states & layouts
+super + shift + u
+    ~/env/shell/scripts/tessellate-ctl float
+
+super + shift + m
+    ~/env/shell/scripts/tessellate-ctl monocle
+
+super + shift + f
+    ~/env/shell/scripts/tessellate-ctl fullscreen
+
+super + z
+    ~/env/shell/scripts/tessellate-ctl minimize
+
+super + y
+    ~/env/shell/scripts/tessellate-ctl toggle
+
+## Stacks & tabs
+super + s
+    ~/env/shell/scripts/tessellate-ctl stack
+
+super + {_,shift + }slash
+    ~/env/shell/scripts/tessellate-ctl {next-tab,prev-tab}
+
+## Desktops
+super + bracket{left,right}
+    ~/env/shell/scripts/tessellate-ctl desktop-{prev,next}
+
+super + shift + bracket{left,right}
+    ~/env/shell/scripts/tessellate-ctl window-to-desktop-{prev,next}
+
+super + {1-9,0}
+    ~/env/shell/scripts/tessellate-ctl desktop {1-9,10}
+
+super + shift + {1-9,0}
+    ~/env/shell/scripts/tessellate-ctl window-to-desktop {1-9,10}
+
+## Monitors
+super + alt + {h,l}
+    ~/env/shell/scripts/tessellate-ctl focus {left,right}
+
+super + alt + shift + bracket{left,right}
+    ~/env/shell/scripts/tessellate-ctl move-screen {left,right}

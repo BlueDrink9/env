@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+main() {
+    local cmd="${1:-}"
+    shift || true
+
+    case "$cmd" in
+        invoke)                 invoke_shortcut "$*" ;;
+        list)                   list_shortcuts "${1:-tessellate}" ;;
+        toggle)                 invoke_shortcut "Tessellate: Toggle Tiling" ;;
+        focus)                  invoke_direction "Tessellate: Focus" "${1:-}" ;;
+        move)                   invoke_direction "Tessellate: Move" "${1:-}" ;;
+        swap)                   invoke_direction "Tessellate: Swap" "${1:-}" ;;
+        resize)                 invoke_direction "Tessellate: Resize" "${1:-}" ;;
+        move-screen)            invoke_direction "Tessellate: Move to Screen" "${1:-}" ;;
+        move-desktop)           invoke_direction "Tessellate: Move to Desktop" "${1:-}" ;;
+        rotate-cw)              invoke_shortcut "Tessellate: Rotate Clockwise" ;;
+        rotate-ccw)             invoke_shortcut "Tessellate: Rotate Counterclockwise" ;;
+        float)                  invoke_shortcut "Tessellate: Float" ;;
+        stack)                  invoke_shortcut "Tessellate: Stack" ;;
+        monocle)                invoke_shortcut "Tessellate: Monocle" ;;
+        select-more)            invoke_shortcut "Tessellate: Select More" ;;
+        select-less)            invoke_shortcut "Tessellate: Select Less" ;;
+        next-tab)               invoke_shortcut "Tessellate: Next Tab" ;;
+        prev-tab)               invoke_shortcut "Tessellate: Previous Tab" ;;
+        close)                  invoke_shortcut "Window Close" ;;
+        kill)                   invoke_shortcut "Kill Window" ;;
+        fullscreen)             invoke_shortcut "Window Fullscreen" ;;
+        minimize)               invoke_shortcut "Window Minimize" ;;
+        desktop)                invoke_shortcut "Switch to Desktop ${1:?missing desktop number}" ;;
+        window-to-desktop)      invoke_shortcut "Window to Desktop ${1:?missing desktop number}" ;;
+        desktop-prev)           invoke_shortcut "Switch to Previous Desktop" ;;
+        desktop-next)           invoke_shortcut "Switch to Next Desktop" ;;
+        window-to-desktop-prev) invoke_shortcut "Window to Previous Desktop" ;;
+        window-to-desktop-next) invoke_shortcut "Window to Next Desktop" ;;
+        debug)                  qdbus6 org.kde.KWin /KWin showDebugConsole ;;
+        set)                    set_option "${1:?missing key}" "${2:?missing value}" ;;
+        *)                      usage; exit 1 ;;
+    esac
+}
+
+invoke_direction() {
+    local prefix="$1"
+    local dir="$2"
+    case "$dir" in
+        left|west)   invoke_shortcut "${prefix} Left" ;;
+        right|east)  invoke_shortcut "${prefix} Right" ;;
+        up|north)    invoke_shortcut "${prefix} Up" ;;
+        down|south)  invoke_shortcut "${prefix} Down" ;;
+        *)           echo "Unknown direction: $dir" >&2; exit 1 ;;
+    esac
+}
+
+invoke_shortcut() {
+    qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut "$1"
+}
+
+list_shortcuts() {
+    qdbus6 org.kde.kglobalaccel /component/kwin shortcutNames | grep -i "$1"
+}
+
+set_option() {
+    kwriteconfig6 --file kwinrc --group Script-tessellate --key "$1" "$2"
+}
+
+usage() {
+    cat >&2 <<'EOF'
+Usage: tessellate-ctl <command> [args]
+  focus|move|swap|resize|move-screen|move-desktop <left|right|up|down>
+  toggle | float | stack | monocle | rotate-cw | rotate-ccw
+  select-more | select-less | next-tab | prev-tab
+  close | kill | fullscreen | minimize
+  desktop <1-10> | window-to-desktop <1-10>
+  desktop-prev | desktop-next | window-to-desktop-prev | window-to-desktop-next
+  invoke "<exact KWin shortcut name>"
+  list [filter]
+  set <key> <value>
+  debug
+EOF
+}
+
+main "$@"

@@ -1,0 +1,32 @@
+# vim:ft=sxhkdrc
+# vim:ft=sh
+
+# terminal emulator
+ctrl + alt + t
+    kitty
+
+super + v
+    gvim
+
+ctrl + alt + k
+    birdtray -t
+
+ctrl + alt + l
+    loginctl lock-session || xdg-screensaver lock
+
+# Screenshot
+super + shift + s
+    spectacle --region || flameshot gui
+
+super + {Down,Left,Right}
+    playerctl {play-pause,prev,next}
+
+# Dismiss notification with keyboard
+super + backslash
+    wired --drop latest
+
+super + shift + q
+    qdbus6 org.kde.LogoutPrompt /LogoutPrompt promptAll || qdbus org.kde.ksmserver /KSMServer org.kde.KSMServerInterface.logout -1 -1 -1
+
+super + Return
+    echo "actions.speech.toggle()" | ~/.talon/bin/repl || talon

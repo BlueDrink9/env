@@ -1,0 +1,23 @@
+## Wayland-specific replacements for X11-only bindings
+
+## Quick access dropdown terminal (replaces tdrop on Wayland)
+super + grave
+    COLOURSCHEME="Solarized_Dark" kitten quick-access-terminal -- tmux new-session -A -s dropdown
+
+## Brightness & volume (Wayland/PipeWire fallbacks)
+XF86MonBrightness{Up,Down}
+    brightnessctl set {10%+,10%-}
+
+XF86Audio{Raise,Lower}Volume
+    wpctl set-volume @DEFAULT_AUDIO_SINK@ {5%+,5%-}
+
+XF86AudioMute
+    wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+
+## Reload swhkd config
+super + shift + c
+    pkill -HUP swhkd && notify-send "swhkd reloaded config"
+
+## Inspect active window properties (replaces xprop/xdotool)
+super + alt + shift + ctrl + question
+    ~/env/shell/scripts/tessellate-ctl debug

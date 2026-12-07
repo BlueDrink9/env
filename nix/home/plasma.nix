@@ -2,14 +2,44 @@
 let
   plasma6-applets-window-title = import ./plasma6-applets-window-title.nix { inherit pkgs lib; };
   # sweet-theme-kde = import ./sweet-theme-kde.nix { inherit pkgs lib; };
-dotfilesDir = builtins.getEnv "DOTFILES_DIR";
+  dotfilesDir = builtins.getEnv "DOTFILES_DIR";
+
+  isPlasma68Plus = lib.versionAtLeast (pkgs.kdePackages.kwin.version or "0") "6.8";
+
+  tessellateVersion = "0.1.0";
+  tessellate = pkgs.stdenvNoCC.mkDerivation {
+    pname = "kwin-tessellate";
+    version = tessellateVersion;
+
+    kwinscript = pkgs.fetchurl {
+      url = "https://github.com/AndyEveritt/tessellate/releases/download/v${tessellateVersion}/tessellate.kwinscript";
+      hash = lib.fakeHash;
+    };
+
+    plasmoid = pkgs.fetchurl {
+      url = "https://github.com/AndyEveritt/tessellate/releases/download/v${tessellateVersion}/tessellate-toggle.plasmoid";
+      hash = lib.fakeHash;
+    };
+
+    dontUnpack = true;
+    nativeBuildInputs = [ pkgs.unzip ];
+
+    installPhase = ''
+      mkdir -p $out/share/kwin/scripts/tessellate
+      mkdir -p $out/share/plasma/plasmoids/org.tessellate.toggle
+      unzip -q $kwinscript -d $out/share/kwin/scripts/tessellate
+      unzip -q $plasmoid -d $out/share/plasma/plasmoids/org.tessellate.toggle
+    '';
+  };
 in
-  {
+{
   home.packages = with pkgs; [
     plasma6-applets-window-title
     # sweet-theme-kde
     sweet-nova
     candy-icons
+  ] ++ lib.optionals isPlasma68Plus [
+    tessellate
   ];
 
   imports = [
@@ -124,7 +154,7 @@ in
     panels = [
       {
         location = "bottom";
-        height=44;
+        height = 44;
         lengthMode = "fill";
         screen = "all";
         widgets = [
@@ -145,6 +175,9 @@ in
               };
             };
           }
+        ] ++ lib.optionals isPlasma68Plus [
+          "org.tessellate.toggle"
+        ] ++ [
           "org.kde.plasma.panelspacer"
           {
             name = "com.ajxcodes.macappmenu";
@@ -214,6 +247,32 @@ in
       }
     ];
 
+    configFile.kwinrc = lib.mkIf isPlasma68Plus {
+      Plugins = {
+        tessellateEnabled = true;
+        squashEnabled = false;
+        magiclampEnabled = false;
+      };
+
+      "Script-tessellate" = {
+          gap = 8;                    # 0 to 64 px
+          keyboardResizeStep = 48;    # 8 to 400 px
+          minimumWindowWidth = 360;   # 100 to 2000 px
+          minimumWindowHeight = 240;  # 100 to 2000 px
+          joinActiveStack = true;
+          moveCrossesScreens = false;
+          pointerFollowsFocus = true;
+          hideTitleBars = false;
+          highlight = "Border";       # "Border", "DimInactive", "Both", or "Off"
+          borderWidth = 3;            # 1 to 16 px
+          useAccentColor = true;
+          borderColor = "#3daee9";    # used when useAccentColor = false
+          borderRadius = -1;          # -1 matches window corners, or 0 to 32 px
+          floatingClasses = "org.kde.kcalc,org.kde.spectacle";
+          debug = false;
+        };
+    };
+
     configFile.kiorc = {
       Confirmations.ConfirmDelete = true;
       Confirmations.ConfirmEmptyTrash = true;
@@ -230,7 +289,7 @@ in
         ShowCopyMoveMenu = true;
         ShowToolTips = true;
         UseTabForSwitchingSplitView = true;
-        ShowFullPathInTitlebar=true;
+        ShowFullPathInTitlebar = true;
       };
       CompactMode.PreviewSize = 32;
       ContentDisplay.DirectorySizeCount = false;
@@ -267,8 +326,8 @@ in
     configFile.kcminputrc.Mouse = {
       # X11LibInputXAccelProfileFlat=true;
       # Enable standard mouse acceleration
-      XLbInptAccelProfileFlat=false;
-      XLbInptPointerAcceleration=0.10;
+      XLbInptAccelProfileFlat = false;
+      XLbInptPointerAcceleration = 0.10;
     };
 
     shortcuts = {
@@ -369,17 +428,18 @@ in
       # "baloofilerc"."General"."exclude filters version" = 8;
     };
 
-
     dataFile = {
       "dolphin/view_properties/global/.directory"."Settings"."HiddenFilesShown" = true;
     };
   };
 
-  # Replace kwin with bspwm
-  xdg.configFile."plasma-workspace/env/bspwm.sh" = {
+  # Replace kwin with bspwm on X11 sessions
+  xdg.configFile."plasma-workspace/env/bspwm.sh" = lib.mkIf (!isPlasma68Plus) {
     text = ''
-        #!/bin/sh
-         export KDEWM=bspwm
+      #!/bin/sh
+      if [ "$XDG_SESSION_TYPE" = "x11" ]; then
+        export KDEWM=bspwm
+      fi
     '';
     force = true;
   };
@@ -408,16 +468,16 @@ in
   #   Install.WantedBy = [ "default.target" ];
   # };
 
-  xdg.configFile."systemd/user/plasma-bspwm.service" = {
+  xdg.configFile."systemd/user/plasma-bspwm.service" = lib.mkIf (!isPlasma68Plus) {
     text = builtins.readFile "${dotfilesDir}/windowManagers/bspwm/plasma_wm_replace/plasma-bspwm.service";
     executable = false;
-    force=true;
+    force = true;
   };
   # Mask the kwin service
   # xdg.configFile."systemd/user/plasma-kwin.service".source = "/dev/null";
   # systemd.user.services.plasma-kwin_x11.enabled = false;
-  systemd.user.services.plasma-workspace-x11.target.wants = [ "plasma-bspwm.service" ];
-  qt.kde.settings = {
+  systemd.user.services.plasma-workspace-x11.target.wants = lib.mkIf (!isPlasma68Plus) [ "plasma-bspwm.service" ];
+  qt.kde.settings = lib.mkIf (!isPlasma68Plus) {
     startkderc.general.systemdBoot = false;
   };
   # home.activation = {
@@ -426,5 +486,4 @@ in
   #   run systemctl --user enable plasma-bspwm.service
   #   '';
   # };
-
 }

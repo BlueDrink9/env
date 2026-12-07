@@ -1,0 +1,25 @@
+## Chorded window manipulation mode (super + w) via tessellate-ctl
+
+super + w
+    @enter wm_mode
+
+mode wm_mode oneoff
+    r
+        ~/env/shell/scripts/tessellate-ctl rotate-cw
+    shift + r
+        ~/env/shell/scripts/tessellate-ctl rotate-ccw
+    u
+        ~/env/shell/scripts/tessellate-ctl float
+    s
+        ~/env/shell/scripts/tessellate-ctl stack
+    m
+        ~/env/shell/scripts/tessellate-ctl monocle
+    t
+        ~/env/shell/scripts/tessellate-ctl toggle
+    plus
+        ~/env/shell/scripts/tessellate-ctl select-more
+    minus
+        ~/env/shell/scripts/tessellate-ctl select-less
+    Escape
+        @escape
+endmode

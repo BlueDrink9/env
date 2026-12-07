@@ -1,0 +1,136 @@
+## swhkd mode equivalents of sxhkd chorded bindings
+
+## Talon mode (super + ')
+super + apostrophe
+    @enter talon
+
+mode talon oneoff
+    f
+        echo 'actions.mode.toggle("face")' | ~/.talon/bin/repl
+    c
+        echo "actions.tracking.calibrate()" | ~/.talon/bin/repl
+    r
+        echo "actions.user.reset_tobii()" | ~/.talon/bin/repl
+    t
+        echo "actions.tracking.zoom_cancel(); actions.tracking.control_zoom_toggle(False); actions.tracking.control_toggle()" | ~/.talon/bin/repl
+    j
+        echo "actions.tracking.zoom_cancel(); actions.tracking.control_toggle(True); actions.tracking.control_zoom_toggle(False); actions.tracking.control_gaze_toggle(False); actions.tracking.control_head_toggle(False); actions.tracking.control_mouse_jump_toggle(True)" | ~/.talon/bin/repl
+    shift + j
+        echo "actions.tracking.control_gaze_toggle(True); actions.tracking.control_head_toggle(True); actions.tracking.control_mouse_jump_toggle(False)" | ~/.talon/bin/repl
+    Escape
+        @escape
+endmode
+
+## Execute mode (super + e)
+super + e
+    @enter exec_mode
+
+mode exec_mode oneoff
+    t
+        kitty --single-instance
+    alt + t
+        kitty -c none env -i bash --norc --noprofile
+    shift + t
+        alacritty || konsole || xterm || /bin/xterm || /usr/bin/xterm
+    n
+        joplin-desktop || joplin
+    m
+        tutanota-desktop
+    p
+        keepassxc
+    f
+        ferdi
+    i
+        emacsclient --create-frame --alternate-editor=""
+    shift + i
+        emacs
+    g
+        gvim
+    shift + g
+        gvim --cmd 'let g:ideMode=1'
+    alt + g
+        gvim --cmd 'let g:liteMode=1'
+    v
+        kitty nvim
+    shift + v
+        kitty nvim --cmd 'let g:ideMode=1'
+    alt + v
+        kitty nvim --cmd 'let g:liteMode=1'
+    ctrl + v
+        codium || code
+    s
+        signal-desktop --use-tray-icon
+    c
+        birdtray -t
+    e
+        xdg-open ~ || dolphin
+    b
+        firefox || gtk-launch firefox.desktop
+    shift + b
+        brave || brave-browser || gtk-launch brave-browser.desktop
+    z
+        zotero
+    w
+        pgrep workrave && pkill workrave || workrave
+    o
+        @enter office_mode
+    Escape
+        @escape
+endmode
+
+mode office_mode oneoff
+    w
+        libreoffice --writer
+    s
+        libreoffice --calc
+    p
+        libreoffice --impress
+    i
+        inkscape
+    shift + i
+        gimp
+    3
+        openscad
+    shift + 3
+        cq-editor
+    Escape
+        @escape
+endmode
+
+## Media mode (super + m)
+super + m
+    @enter media_mode
+
+mode media_mode oneoff
+    s
+        cider-2 || gtk-launch cider-2 || xdg-open "https://beta.music.apple.com/nz"
+    m
+        xdg-open "https://beta.music.apple.com/nz/library/playlist/p.V7VY8EWh4meR6pD"
+    b
+        xdg-open "https://beta.music.apple.com/nz/library/playlist/p.LV0Pv4biZXBOk3r"
+    space
+        playerctl play-pause
+    h
+        playerctl stop
+    p
+        playerctl prev
+    n
+        playerctl next
+    question
+        notify-send "Now Playing: $(playerctl metadata title)" "Artist: $(playerctl metadata artist)"
+    v
+        @enter volume_mode
+    Escape
+        @escape
+endmode
+
+mode volume_mode
+    plus
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+
+    minus
+        wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+    m
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+    Escape
+        @escape
+endmode

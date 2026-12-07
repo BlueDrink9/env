@@ -1,0 +1,15 @@
+## Core swhkd configuration
+## Included by ~/.config/swhkd/swhkdrc via install.sh
+
+## Shared non-chorded configs (reused from bspwm/sxhkd)
+include ../bspwm/sxhkd/system_keys.sxhkd
+include ../bspwm/sxhkd/shortcuts_direct.sxhkd
+
+## Wayland & swhkd-specific configs
+include config/wayland_overrides.swhkd
+include config/modes.swhkd
+include config/tessellate_modes.swhkd
+
+## Optional: test core WM bindings over D-Bus instead of direct KWin shortcuts.
+## Comment out if using direct KWin shortcuts in plasma.nix to avoid duplicates.
+include config/tessellate_core_dbus.swhkd
